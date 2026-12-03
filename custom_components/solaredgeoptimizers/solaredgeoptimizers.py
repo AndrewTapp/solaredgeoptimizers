@@ -18,11 +18,12 @@ API Endpoints (monitoring.solaredge.com/solaredge-apigw/api/...):
 
 1. Login Check:
    GET .../sites/{siteId}/layout/logical
-   Validates credentials and returns HTTP status code
+   Validates credentials and returns HTTP status code (HTTP 410 = endpoint retired)
 
 2. Site Structure (Logical Layout):
    GET .../sites/{siteId}/layout/logical
-   Returns JSON with inverters, strings, and optimizers hierarchy
+   Returns JSON with inverters, strings, and optimizers hierarchy.
+   Empty body / HTTP 410 raises SolarEdgeAPIError (endpoint retired for many accounts).
 
 3. Optimizer Live Data (System Data):
    GET .../solaredge-web/p/systemData?reporterId={optimizerId}&...
@@ -517,7 +518,22 @@ class solaredgeoptimizers:
                         r.status_code,
                         len(r.text),
                     )
-                return r.text
+                if r.status_code == 410:
+                    raise SolarEdgeAPIError(
+                        "Legacy layout endpoint returned HTTP 410 Gone "
+                        "(retired by SolarEdge for many accounts)"
+                    )
+                if r.status_code != 200:
+                    raise SolarEdgeAPIError(
+                        f"Legacy layout endpoint returned HTTP {r.status_code}"
+                    )
+                body = r.text or ""
+                if not body.strip():
+                    raise SolarEdgeAPIError(
+                        "Legacy layout response was empty "
+                        "(endpoint likely retired; use SolarEdge One)"
+                    )
+                return body
         finally:
             self._end_request()
 
@@ -591,14 +607,23 @@ class solaredgeoptimizers:
             try:
                 raw_layout = self.requestLogicalLayout()
                 return self._parse_and_cache_layout(raw_layout, now)
+            except SolarEdgeAPIError:
+                raise
             except json.JSONDecodeError as e:
-                _LOGGER.error("SolarEdge Optimizers: Failed to parse layout JSON: %s", e)
+                _LOGGER.warning(
+                    "SolarEdge Optimizers: Legacy layout response was not JSON (%s); "
+                    "endpoint may be retired (HTTP 410 / empty body). Prefer SolarEdge One.",
+                    e,
+                )
                 if _LOGGER.isEnabledFor(logging.DEBUG):
                     _LOGGER.debug(
                         "SolarEdge Optimizers: Raw layout data: %s",
                         raw_layout[:1000] if len(raw_layout) > 1000 else raw_layout,
                     )
-                raise
+                raise SolarEdgeAPIError(
+                    "Legacy layout response was not JSON "
+                    "(endpoint likely retired; use SolarEdge One)"
+                ) from e
             except Exception as e:  # pylint: disable=broad-except
                 _LOGGER.error("SolarEdge Optimizers: Unexpected error in requestListOfAllPanels: %s", e)
                 raise
@@ -715,6 +740,13 @@ class solaredgeoptimizers:
             for string in inverter.strings
             for optimizer in string.optimizers
         ]
+
+        if not optimizer_ids:
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                _LOGGER.debug(
+                    "SolarEdge Optimizers (legacy): requestAllData found no optimizers in layout"
+                )
+            return []
 
         max_workers = min(os.cpu_count() or 4, len(optimizer_ids), MAX_PARALLEL_WORKERS)
         if _LOGGER.isEnabledFor(logging.DEBUG):
