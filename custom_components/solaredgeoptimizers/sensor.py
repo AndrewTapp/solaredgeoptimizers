@@ -129,6 +129,7 @@ from .device_ids import (
     site_device_identifier,
     string_device_identifier,
 )
+from .device_info_compat import device_info_identifiers, device_info_with_model
 
 from homeassistant.const import (
     UnitOfPower,
@@ -871,8 +872,7 @@ def _log_device_status_summary(
 
 def _sensor_entity_device_tier(sensor: SensorEntity) -> int:
     """Sort key so parent devices exist before child entities are added (site → inverter → string → optimizer)."""
-    device_info = getattr(sensor, "_attr_device_info", None) or {}
-    identifiers = device_info.get("identifiers") or set()
+    identifiers = device_info_identifiers(getattr(sensor, "_attr_device_info", None))
     if not identifiers:
         return 50
     device_id = next(iter(identifiers))[1]
@@ -1897,7 +1897,7 @@ class SolarEdgeOptimizersSensor(CoordinatorEntity, SensorEntity):
                 desc = (getattr(item, "panel_description", None) or "").strip()
                 if desc and getattr(self, "_attr_device_info", None):
                     new_model = f"{getattr(item, 'model', '')} - {desc}".strip(" -") or desc
-                    self._attr_device_info = {**self._attr_device_info, "model": new_model}
+                    self._attr_device_info = device_info_with_model(self._attr_device_info, new_model)
                 timetocheck, ts = self._timetocheck_and_ts(item)
                 self._update_optimizer_value_from_item(item, timetocheck, ts)
         else:
