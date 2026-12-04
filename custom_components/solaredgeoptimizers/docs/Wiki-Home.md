@@ -385,7 +385,7 @@ The built-in **Marketplace** replaces HACS. See [Marketplace](https://www.home-a
 2. Restart Home Assistant.  
 3. Add the integration as above.
 
-Ensure `custom_components/solaredgeoptimizers/` contains at least: `__init__.py`, `api.py`, `api_dual.py`, `config_flow.py`, `const.py`, `coordinator.py`, `exceptions.py`, `manifest.json`, `sensor.py`, `solaredgeoptimizers.py`, `solaredge_one_api.py`, `strings.json`, and the `translations/` folder.
+Ensure `custom_components/solaredgeoptimizers/` contains at least: `__init__.py`, `api.py`, `api_dual.py`, `config_flow.py`, `const.py`, `coordinator.py`, `device_ids.py`, `device_info_compat.py` (**v2.6.2+**), `exceptions.py`, `manifest.json`, `sensor.py`, `solaredgeoptimizers.py`, `solaredge_one_api.py`, `strings.json`, and the `translations/` folder. A partial copy without `device_info_compat.py` fails at import on v2.6.2+.
 
 ---
 
@@ -720,6 +720,7 @@ logger:
 | “references a non existing via_device” on every startup | Fixed from **v2.4.17**: coordinator registers site/inverter/string devices before entities; entities link with identifiers-only `device_info` (`device_ids.link_device_info`). Update via the Marketplace and restart; re-add the integration only if warnings persist on 2.4.17+. |
 | 403 Forbidden on inverter information | Non-fatal. The integration logs a warning; inverter and optimizer devices use position-based identity so model names may be missing but all sensors and devices work. |
 | Repeating 403 on per-optimizer lifetime energy | Non-fatal (lifetime may stay unknown for that serial). From **v2.4.22** the first 403 per serial is WARNING; later ones are DEBUG. |
+| Log: “reads `DeviceInfo['identifiers']`” / “calls `DeviceInfo.get(...)`” deprecated (Issue #84) | **v2.6.2+** reads `DeviceInfo` through `device_info_compat.py`, so the warning should stop after you update and restart. The warning is harmless today, but Home Assistant 2027.12.0 will stop dict-style access. |
 | TimeoutError on first load (many optimizers) | Full refresh has a 30-minute (1800 s) timeout (`COORDINATOR_REFRESH_TIMEOUT_SEC`). Lifetime energy is fetched in parallel when the cache is cold. If timeouts persist on very slow connections, check network or SolarEdge portal responsiveness; the coordinator logs a clear message when the timeout is reached. |
 | Entity IDs show a duplicate device + path pattern (e.g. `sensor.optimizer_1_1_1_power_1_1_1` instead of `sensor.power_1_1_1`) | Occurred when per-optimizer sensors used `has_entity_name=True` with a path in `suggested_object_id`. Current versions set `has_entity_name=False` for optimizers and use short translated labels for friendly names. Update to the latest release; remove and re-add the integration if old registry rows persist. |
 | "Read timed out" or "Error fetching data for optimizer …" (SolarEdge One) | Optimizer requests use a 60 s timeout and one retry. If timeouts persist, check network/firewall or SolarEdge status; enable debug logging to see "Timeout requesting optimizer data (retrying once)". |
@@ -744,6 +745,7 @@ solaredgeoptimizers/
 ├── api_dual.py            # SolarEdgeDualAPI: use_solaredge_one; when True tries One first then legacy, when False legacy only; exposes _obtained_from; close() both backends
 ├── config_flow.py         # Config flow, validation (dual API), format_config_entry_title, async_remove_entry (close API + shared cleanup helper)
 ├── device_ids.py          # Shared device registry identifiers; string_device_keys_for_registration, build_string_device_key_lookup; link_device_info (identifiers-only entity device_info)
+├── device_info_compat.py  # DeviceInfo helpers (v2.6.2+): device_info_identifiers, device_info_with_model; read/update DeviceInfo as dataclass or legacy dict (Issue #84)
 ├── const.py               # DOMAIN, ENTITY_ADD_BATCH_SIZE, intervals, cache TTLs, sensor types, status helpers, parse_string/optimizer display names (incl. 1.1.1a suffix), build_optimizer_tasks, inverter_position_key, collapse_duplicate_inverter_slots, resolve_duplicate_indices, format_config_entry_title
 ├── exceptions.py          # SolarEdgeAPIError: custom exception for API/processing errors (used by legacy client)
 ├── coordinator.py         # DataUpdateCoordinator, adaptive polling, revert-to-One retry (30 min when from legacy), aggregation, _obtained_from, AggregationContext namedtuple, uses resolve_duplicate_indices from const.py
@@ -811,6 +813,13 @@ solaredgeoptimizers/
 | `inv_str_keys_from_entity_id_path()` / `inv_key_from_entity_id_path()` / `opt_keys_from_entity_id_path()` | Derive keys from `entity_id_path`, respecting `include_site_id_in_entity_id`. |
 | `format_config_entry_title()` | Substitute `%(siteid)s` in config entry title with fallback when template is malformed. |
 | `link_device_info()` | Identifiers-only `DeviceInfo` for entities; hierarchy is assigned once during device registration. |
+
+### DeviceInfo compatibility helpers (`device_info_compat.py`, v2.6.2+)
+
+| Function | Purpose |
+|----------|---------|
+| `device_info_identifiers()` | Read `identifiers` from a `DeviceInfo` as a dataclass (attribute) or legacy dict (Issue #84). Returns an empty set when absent. |
+| `device_info_with_model()` | Return a copy with `model` replaced (`dataclasses.replace` or dict copy). The original object is not mutated. |
 
 ---
 
