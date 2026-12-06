@@ -39,6 +39,8 @@ Authentication (v2.4.20+):
 - verify_authentication() and _is_auth_related_error() detect invalid credentials during
   requestAllData when both backends fail with auth-like errors; coordinator maps these to
   ConfigEntryAuthFailed after confirming check_login returns 401.
+- v2.6.2+ (Issue #82): a rejected One password makes the One backend return 401, which check_login()
+  prefers over the retired legacy layout's 410 so setup, config flow, and polling request reauth.
 """
 from __future__ import annotations
 

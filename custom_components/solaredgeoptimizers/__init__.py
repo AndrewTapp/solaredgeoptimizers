@@ -177,8 +177,9 @@ def _validate_login_status(http_result_code: int) -> None:
     if http_result_code == 410:
         LOGGER.error(
             "SolarEdge Optimizers: Login check failed (status: 410). "
-            "Legacy layout is Gone and SolarEdge One also did not succeed; "
-            "confirm Use SolarEdge One is enabled and re-authenticate with portal credentials."
+            "Legacy layout is Gone and SolarEdge One login did not complete; "
+            "enable debug logging for details, confirm Use SolarEdge One is enabled, "
+            "and check the portal credentials via Reconfigure."
         )
         raise ConfigEntryNotReady
     if http_result_code != 200:

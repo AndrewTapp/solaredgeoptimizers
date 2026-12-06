@@ -72,6 +72,9 @@ Key Features:
   requests and pytz. Legacy fallback JSON parsing is stdlib-only (see legacy client).
 - v2.4.22+: lifetime-energy HTTP 403 is WARNING once per optimizer serial, then DEBUG.
   Inverter-information 403 remains a one-time WARNING as before.
+- v2.6.2+ (Issue #82): a login POST answered with HTTP 400 and "Incorrect username or password"
+  raises SolarEdgeAuthError; check_login() returns 401 so setup/reauth/config flow report invalid
+  credentials instead of a misleading legacy 410. Other login failures still return 0.
 """
 import math
 import base64
@@ -110,6 +113,7 @@ from .const import (
     is_status_active,
     redact_url_for_log,
 )
+from .exceptions import SolarEdgeAuthError
 from .solaredgeoptimizers import (
     SolarEdgeSite,
     SolarEdgeOptimizerData,
@@ -197,10 +201,31 @@ def _oauth_get_login_page(session: Session, login_params: dict) -> tuple[str, st
     return login_page_html, login_page_url
 
 
+_LOGIN_REJECTED_MARKER = "incorrect username or password"
+
+
+def _is_login_rejected_response(response) -> bool:
+    """Return True when the login POST response says the credentials were wrong (HTTP 400 + known text).
+
+    Only this specific rejection is treated as an authentication failure; other 4xx responses (for
+    example a changed form or missing hidden field) stay generic so they do not trigger reauth.
+    The body is inspected but never logged.
+    """
+    if response.status_code != 400:
+        return False
+    try:
+        return _LOGIN_REJECTED_MARKER in (response.text or "").lower()
+    except Exception:  # pylint: disable=broad-except
+        return False
+
+
 def _oauth_post_credentials_and_follow(
     session: Session, login_params: dict, post_body: dict, login_page_url: str
 ) -> str:
-    """POST credentials, follow redirects/204 Location; return final URL."""
+    """POST credentials, follow redirects/204 Location; return final URL.
+
+    Raises SolarEdgeAuthError when login.solaredge.com rejects the username/password (Issue #82).
+    """
     post_url = f"{LOGIN_BASE}/login?{urlencode(login_params)}"
     post_headers = {
         "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
@@ -218,6 +243,8 @@ def _oauth_post_credentials_and_follow(
         if r.status_code >= 400 and _LOGGER.isEnabledFor(logging.DEBUG):
             # Avoid logging response bodies (may echo form fields); status is enough.
             _LOGGER.debug("SolarEdge One: login POST %s (body omitted)", r.status_code)
+        if _is_login_rejected_response(r):
+            raise SolarEdgeAuthError("SolarEdge One login rejected: incorrect username or password")
         final_url = r.url
         if r.status_code == 204 and "Location" in r.headers:
             callback_url = r.headers["Location"]
@@ -1058,6 +1085,11 @@ class solaredge_one:
             if _LOGGER.isEnabledFor(logging.DEBUG):
                 _LOGGER.debug("SolarEdge One: check_login failed with HTTP %s", code)
             return code
+        except SolarEdgeAuthError as e:
+            # OAuth login rejected the stored credentials (Issue #82): surface as 401 so setup/reauth works.
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                _LOGGER.debug("SolarEdge One: check_login credentials rejected: %s", e)
+            return 401
         except Exception as e:  # pylint: disable=broad-except
             if _LOGGER.isEnabledFor(logging.DEBUG):
                 _LOGGER.debug("SolarEdge One: check_login failed: %s", e)

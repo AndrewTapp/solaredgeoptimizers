@@ -90,7 +90,8 @@ The **SolarEdge Optimizers** integration pulls data from the SolarEdge monitorin
 ### Requirements
 
 - **Home Assistant** (tested with recent versions; Core **2026.8.1+** supported).
-- **Current version:** **2.6.1** (`manifest.json`); see `miscellaneous/20261128 Changes v2.6.1.md`
+- **Current version:** **2.6.2** (`manifest.json`); see `miscellaneous/20261203 Changes v2.6.2.md`
+  (rejected One password → 401 / reauth, Issue #82), `miscellaneous/20261128 Changes v2.6.1.md`
   (multi-SMI displayOrder keep, Issue #80), `miscellaneous/20261119 Changes v2.6.0.md`
   (SMI parent layout, Issue #74) and `miscellaneous/20261111 Changes v2.5.1.md`. Prior hardening in
   `miscellaneous/20260904 Changes v2.4.22.md`.
@@ -384,7 +385,7 @@ The built-in **Marketplace** replaces HACS. See [Marketplace](https://www.home-a
 2. Restart Home Assistant.  
 3. Add the integration as above.
 
-Ensure `custom_components/solaredgeoptimizers/` contains at least: `__init__.py`, `api.py`, `api_dual.py`, `config_flow.py`, `const.py`, `coordinator.py`, `exceptions.py`, `manifest.json`, `sensor.py`, `solaredgeoptimizers.py`, `solaredge_one_api.py`, `strings.json`, and the `translations/` folder.
+Ensure `custom_components/solaredgeoptimizers/` contains at least: `__init__.py`, `api.py`, `api_dual.py`, `config_flow.py`, `const.py`, `coordinator.py`, `device_ids.py`, `device_info_compat.py` (**v2.6.2+**), `exceptions.py`, `manifest.json`, `sensor.py`, `solaredgeoptimizers.py`, `solaredge_one_api.py`, `strings.json`, and the `translations/` folder. A partial copy without `device_info_compat.py` fails at import on v2.6.2+.
 
 ---
 
@@ -693,7 +694,7 @@ logger:
 |--------|----------------|
 | Setup error `Requirements for solaredgeoptimizers not found: ['jsonfinder==0.4.2']` | Upgrade to **v2.4.21+** via the Marketplace (or manually) and restart. `manifest.json` `requirements` is `[]`; legacy `decodeResult` uses stdlib `json` only. |
 | “Invalid authentication” | Correct Site ID, email, password; account can log in at monitoring.solaredge.com. The integration tries SolarEdge One first and falls back to the legacy API; login succeeds if either returns 200. |
-| Login check **410** / “Legacy layout … Gone” / empty layout JSON | Legacy `…/layout/logical` is retired for many accounts (**v2.5.1+** logs this clearly). Dual login only surfaces 410 when **SolarEdge One also failed**. Enable **Use SolarEdge One**, confirm optimizers in the current portal UI, then re-authenticate / reload. |
+| Login check **410** / “Legacy layout … Gone” / empty layout JSON | Legacy `…/layout/logical` is retired for many accounts (**v2.5.1+** logs this clearly). Dual login only surfaces 410 when **SolarEdge One also failed**. Enable **Use SolarEdge One**, confirm optimizers in the current portal UI, then re-authenticate / reload. **v2.6.2+ (Issue #82):** a wrong password is reported as 401 (**Re-authenticate**, `invalid_auth`), so a remaining 410 is a non-credential One failure — enable debug logging. |
 | Site uses **SMI-35** / Safety and Monitoring Interface only (Issue #74); no inverter devices | **v2.6.0+** maps One layout `FOLDER`/`SMI` parents like inverters (device name **SMI** `{site}.{n}`). Keep **Use SolarEdge One = Yes**; reload or re-add after upgrade. Sample: `miscellaneous/site_structure_christiangue.json`. Battery/meter folders remain ignored. |
 | `max_workers must be greater than 0` on lifetime energy | Fixed in **v2.5.1**: empty optimizer layouts skip the thread pool. Upgrade and reload; if data is still missing, One layout/auth is the real issue (see 410 row). |
 | Marketplace: *directory belongs to ProudElm/solaredgeoptimizers* ([Issue #73](https://github.com/AndrewTapp/solaredgeoptimizers/issues/73)) | Stale Marketplace ownership after HACS migration (same domain/folder as this fork), not a bad release zip. **Do not** Uninstall / Delete-and-uninstall ProudElm while set up. See README [Moving over from ProudElm](https://github.com/AndrewTapp/solaredgeoptimizers#moving-over-from-proudelm): disable Marketplace → remove ProudElm’s `"installed": true` from `.storage/marketplace.repositories` → re-enable → update. Or delete only the component folder, restart, reinstall AndrewTapp. Long-term: [core#190454](https://github.com/home-assistant/core/issues/190454). |
@@ -719,6 +720,7 @@ logger:
 | “references a non existing via_device” on every startup | Fixed from **v2.4.17**: coordinator registers site/inverter/string devices before entities; entities link with identifiers-only `device_info` (`device_ids.link_device_info`). Update via the Marketplace and restart; re-add the integration only if warnings persist on 2.4.17+. |
 | 403 Forbidden on inverter information | Non-fatal. The integration logs a warning; inverter and optimizer devices use position-based identity so model names may be missing but all sensors and devices work. |
 | Repeating 403 on per-optimizer lifetime energy | Non-fatal (lifetime may stay unknown for that serial). From **v2.4.22** the first 403 per serial is WARNING; later ones are DEBUG. |
+| Log: “reads `DeviceInfo['identifiers']`” / “calls `DeviceInfo.get(...)`” deprecated (Issue #84) | **v2.6.2+** reads `DeviceInfo` through `device_info_compat.py`, so the warning should stop after you update and restart. The warning is harmless today, but Home Assistant 2027.12.0 will stop dict-style access. |
 | TimeoutError on first load (many optimizers) | Full refresh has a 30-minute (1800 s) timeout (`COORDINATOR_REFRESH_TIMEOUT_SEC`). Lifetime energy is fetched in parallel when the cache is cold. If timeouts persist on very slow connections, check network or SolarEdge portal responsiveness; the coordinator logs a clear message when the timeout is reached. |
 | Entity IDs show a duplicate device + path pattern (e.g. `sensor.optimizer_1_1_1_power_1_1_1` instead of `sensor.power_1_1_1`) | Occurred when per-optimizer sensors used `has_entity_name=True` with a path in `suggested_object_id`. Current versions set `has_entity_name=False` for optimizers and use short translated labels for friendly names. Update to the latest release; remove and re-add the integration if old registry rows persist. |
 | "Read timed out" or "Error fetching data for optimizer …" (SolarEdge One) | Optimizer requests use a 60 s timeout and one retry. If timeouts persist, check network/firewall or SolarEdge status; enable debug logging to see "Timeout requesting optimizer data (retrying once)". |
@@ -743,6 +745,7 @@ solaredgeoptimizers/
 ├── api_dual.py            # SolarEdgeDualAPI: use_solaredge_one; when True tries One first then legacy, when False legacy only; exposes _obtained_from; close() both backends
 ├── config_flow.py         # Config flow, validation (dual API), format_config_entry_title, async_remove_entry (close API + shared cleanup helper)
 ├── device_ids.py          # Shared device registry identifiers; string_device_keys_for_registration, build_string_device_key_lookup; link_device_info (identifiers-only entity device_info)
+├── device_info_compat.py  # DeviceInfo helpers (v2.6.2+): device_info_identifiers, device_info_with_model; read/update DeviceInfo as dataclass or legacy dict (Issue #84)
 ├── const.py               # DOMAIN, ENTITY_ADD_BATCH_SIZE, intervals, cache TTLs, sensor types, status helpers, parse_string/optimizer display names (incl. 1.1.1a suffix), build_optimizer_tasks, inverter_position_key, collapse_duplicate_inverter_slots, resolve_duplicate_indices, format_config_entry_title
 ├── exceptions.py          # SolarEdgeAPIError: custom exception for API/processing errors (used by legacy client)
 ├── coordinator.py         # DataUpdateCoordinator, adaptive polling, revert-to-One retry (30 min when from legacy), aggregation, _obtained_from, AggregationContext namedtuple, uses resolve_duplicate_indices from const.py
@@ -810,6 +813,13 @@ solaredgeoptimizers/
 | `inv_str_keys_from_entity_id_path()` / `inv_key_from_entity_id_path()` / `opt_keys_from_entity_id_path()` | Derive keys from `entity_id_path`, respecting `include_site_id_in_entity_id`. |
 | `format_config_entry_title()` | Substitute `%(siteid)s` in config entry title with fallback when template is malformed. |
 | `link_device_info()` | Identifiers-only `DeviceInfo` for entities; hierarchy is assigned once during device registration. |
+
+### DeviceInfo compatibility helpers (`device_info_compat.py`, v2.6.2+)
+
+| Function | Purpose |
+|----------|---------|
+| `device_info_identifiers()` | Read `identifiers` from a `DeviceInfo` as a dataclass (attribute) or legacy dict (Issue #84). Returns an empty set when absent. |
+| `device_info_with_model()` | Return a copy with `model` replaced (`dataclasses.replace` or dict copy). The original object is not mutated. |
 
 ---
 
