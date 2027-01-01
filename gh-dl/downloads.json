@@ -3,25 +3,24 @@
   "owner": "AndrewTapp",
   "repo": "solaredgeoptimizers",
   "visibility": "public",
-  "generatedAt": "2026-12-31T10:06:05.958Z",
+  "generatedAt": "2027-01-01T10:36:59.128Z",
   "stats": {
-    "total": 4211,
-    "day": 4,
-    "week": 50,
-    "month": 2240
+    "total": 4217,
+    "day": 6,
+    "week": 47,
+    "month": 2189
   },
   "partial": {
     "day": false,
     "week": false,
-    "month": false
+    "month": true
   },
   "snapshots": {
     "windowDays": 45,
     "count": 44,
-    "firstDate": "2026-11-17",
-    "lastDate": "2026-12-31",
+    "firstDate": "2026-11-18",
+    "lastDate": "2027-01-01",
     "series": {
-      "2026-11-17": 839,
       "2026-11-18": 886,
       "2026-11-19": 923,
       "2026-11-20": 949,
@@ -64,7 +63,8 @@
       "2026-12-28": 4187,
       "2026-12-29": 4197,
       "2026-12-30": 4207,
-      "2026-12-31": 4211
+      "2026-12-31": 4211,
+      "2027-01-01": 4217
     }
   },
   "profile": {
